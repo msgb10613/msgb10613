@@ -1,151 +1,46 @@
 import streamlit as st
-import pandas as pd
-import math
-from pathlib import Path
 
-# Set the title and favicon that appear in the Browser's tab bar.
-st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
-)
+# 애플리케이션 제목 설정
+st.title("📰 신문 구독 서비스 신청")
+st.subheader("원하시는 신문사와 구독제를 선택해주세요.")
+st.markdown("---")
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
+# 데이터 정의
+new = ['취소', '청렴일보', '바른속보']
+sub = ['취소', '단기 구독제', '장기 구독제']
 
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
+# 1단계: 신문사 선택
+st.write("### 1. 신문사 선택")
+st.info(f"정기 구독 가능한 신문사 목록: {', '.join(new[1:])}") # 취소 제외 안내
 
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
-    """
+selected_news = st.selectbox("구독하실 신문사를 선택하세요:", new, key="news_select")
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
+# 신문사를 올바르게 선택했을 때 (취소가 아닌 청렴일보나 바른속보를 선택했을 때)
+if selected_news in ['청렴일보', '바른속보']:
+    st.success(f"👉 **[{selected_news}]**를 선택하셨습니다.")
+    st.markdown("---")
+    
+    # 2단계: 구독제 선택
+    st.write("### 2. 구독제 선택")
+    st.info(f"선택 가능한 구독제 목록: {', '.join(sub[1:])}") # 취소 제외 안내
+    
+    selected_sub = st.selectbox("해당 구독제를 선택하세요:", sub, key="sub_select")
+    
+    # 구독제를 올바르게 선택했을 때 (단기 또는 장기 구독제)
+    if selected_sub in ['단기 구독제', '장기 구독제']:
+        st.success(f"👉 **[{selected_sub}]**를 선택하셨습니다.")
+        
+        # 3단계: 최종 결과 출력
+        st.markdown("---")
+        st.write("### 🎉 신청 완료")
+        st.success(f"최종 **{selected_news}**에 해당하는 **{selected_sub}**의 서비스가 제공됩니다. 감사합니다!")
+        
+    elif selected_sub == '취소':
+        st.warning("구독제 선택을 취소하셨습니다. 다시 선택해주세요.")
+    else:
+        st.error("다시 입력해주십시오. (올바른 구독제를 선택해주세요)")
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
-
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
-    )
-
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
-
-    return gdp_df
-
-gdp_df = get_gdp_data()
-
-# -----------------------------------------------------------------------------
-# Draw the actual page
-
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
-
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
-
-# Add some spacing
-''
-''
-
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
-        else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
-
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
-        )
+elif selected_news == '취소':
+    st.warning("신문사 선택을 취소하셨습니다. 구독을 원하시면 신문사를 선택해주세요.")
+else:
+    st.error("다시 입력해주십시오. (올바른 신문사를 선택해주세요)")
